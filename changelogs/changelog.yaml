@@ -1,0 +1,14 @@
+ancestor: null
+releases:
+  0.1.0:
+    changes:
+      minor_changes:
+      - pfsense_ups_settings - manage pfSense NUT UPS settings, including all connection
+        types, notifications, and additional configuration directives.
+    fragments:
+    - ups_settings.yml
+    modules:
+    - description: Manage pfSense NUT UPS settings.
+      name: pfsense_ups_settings
+      namespace: ''
+    release_date: '2026-11-28'
