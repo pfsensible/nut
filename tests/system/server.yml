@@ -1,0 +1,34 @@
+---
+- name: Install the simulated UPS data file
+  ansible.builtin.copy:
+    src: ups.dev
+    dest: "{{ nut_test_fixture }}"
+    mode: "0644"
+
+- name: Configure pfSense as a NUT server with the dummy driver
+  pfsensible.nut.pfsense_ups_settings:
+    type: dummy
+    name: "{{ nut_test_ups }}"
+    email: false
+    dummy_port: "{{ nut_test_fixture }}"
+    extra_args: ""
+    ups_conf: ""
+    upsd_conf: ""
+    upsd_users: ""
+    upsmon_conf: ""
+
+- name: Wait for the pfSense NUT server to report the simulated UPS online
+  ansible.builtin.command: "/usr/local/bin/upsc {{ nut_test_ups }}@127.0.0.1 ups.status"
+  register: nut_server_status
+  changed_when: false
+  until: nut_server_status.rc == 0 and nut_server_status.stdout == 'OL'
+  retries: 20
+  delay: 3
+
+- name: Verify the pfSense NUT service has logged in to its local server
+  ansible.builtin.command: "/usr/local/bin/upsc -c {{ nut_test_ups }}@127.0.0.1"
+  register: nut_local_monitor
+  changed_when: false
+  until: nut_local_monitor.rc == 0 and nut_local_monitor.stdout_lines | length > 0
+  retries: 20
+  delay: 3

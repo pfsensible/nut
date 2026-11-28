@@ -1,0 +1,80 @@
+---
+- name: Configure pfSense as a NUT client
+  pfsensible.nut.pfsense_ups_settings:
+    type: remote_nut
+    name: "{{ nut_test_ups }}"
+    remote_addr: 127.0.0.1
+    remote_port: "{{ nut_test_upstream_port }}"
+    remote_user: "{{ nut_test_user }}"
+    remote_pass: "{{ nut_test_password }}"
+    upsmon_conf: |
+      POLLFREQ 2
+      POLLFREQALERT 2
+
+- name: Wait for pfSense to stop serving NUT on the default port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 3493
+    state: stopped
+    timeout: 30
+
+# NUT's pfSense startup script stops upsd, so start the independent server after the mode switch.
+- name: Start an independent upstream NUT server and verify the pfSense client
+  environment:
+    NUT_CONFPATH: "{{ nut_test_upstream }}"
+    NUT_STATEPATH: "{{ nut_test_upstream }}"
+    NUT_ALTPIDPATH: "{{ nut_test_upstream }}"
+  block:
+    - name: Create an upstream NUT configuration and state directory
+      ansible.builtin.file:
+        path: "{{ nut_test_upstream }}"
+        state: directory
+        owner: nut
+        group: nut
+        mode: "0750"
+
+    - name: Configure the upstream NUT server and its secondary monitor account
+      ansible.builtin.copy:
+        dest: "{{ nut_test_upstream }}/{{ item.file }}"
+        content: "{{ item.content }}"
+        owner: nut
+        group: nut
+        mode: "0640"
+      loop:
+        - file: ups.conf
+          content: |
+            [{{ nut_test_ups }}]
+              driver = dummy-ups
+              port = {{ nut_test_fixture }}
+        - file: upsd.conf
+          content: |
+            LISTEN 127.0.0.1 {{ nut_test_upstream_port }}
+        - file: upsd.users
+          content: |
+            [{{ nut_test_user }}]
+              password = {{ nut_test_password }}
+              upsmon secondary
+      loop_control:
+        label: "{{ item.file }}"
+
+    - name: Start the upstream dummy driver
+      ansible.builtin.command: /usr/local/sbin/upsdrvctl start
+
+    - name: Start the upstream NUT server on the alternate loopback port
+      ansible.builtin.command: /usr/local/sbin/upsd -u nut
+
+    - name: Wait for the upstream server to report the simulated UPS online
+      ansible.builtin.command: "/usr/local/bin/upsc {{ nut_test_ups }}@127.0.0.1:{{ nut_test_upstream_port }} ups.status"
+      register: nut_upstream_status
+      changed_when: false
+      until: nut_upstream_status.rc == 0 and nut_upstream_status.stdout == 'OL'
+      retries: 20
+      delay: 3
+
+    - name: Verify the pfSense client authenticated to the upstream server
+      ansible.builtin.command: "/usr/local/bin/upsc -c {{ nut_test_ups }}@127.0.0.1:{{ nut_test_upstream_port }}"
+      register: nut_remote_monitor
+      changed_when: false
+      until: nut_remote_monitor.rc == 0 and '127.0.0.1' in nut_remote_monitor.stdout_lines
+      retries: 20
+      delay: 3

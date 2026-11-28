@@ -1,0 +1,48 @@
+---
+- name: Test the pfSense NUT package on a disposable appliance
+  hosts: pfsense
+  gather_facts: false
+  vars:
+    nut_test_ups: pfsensible-test
+    nut_test_fixture: /usr/local/etc/nut/pfsensible-test.dev
+    nut_test_upstream: /var/db/nut/pfsensible-test-upstream
+    nut_test_upstream_port: 13493
+    nut_test_user: pfsensible-test-monitor
+    nut_test_password: disposable-nut-test-password
+  tasks:
+    - name: Wait for appliance startup to finish
+      ansible.builtin.import_tasks: common/wait_ready.yml
+
+    - name: Verify Ansible can execute a module on the appliance
+      ansible.builtin.ping:
+
+    - name: Check whether the NUT package is installed
+      ansible.builtin.command: /usr/local/sbin/pkg-static info -e pfSense-pkg-nut
+      register: nut_package
+      changed_when: false
+      failed_when: nut_package.rc not in [0, 1]
+
+    - name: Prepare the NUT package on a fresh appliance
+      when: nut_package.rc == 1
+      block:
+        # A boot-time pkg process can hold the catalogue lock and cause pkg update to skip a repository.
+        - name: Refresh the appliance package catalogues
+          ansible.builtin.command: /usr/local/sbin/pkg-static -o FETCH_TIMEOUT=20 -o FETCH_RETRY=2 update -f
+          environment:
+            LC_ALL: C
+          register: nut_catalogue
+          changed_when: false
+          until:
+            - nut_catalogue.rc == 0
+            - "'Waiting for another process' not in (nut_catalogue.stdout ~ nut_catalogue.stderr)"
+          retries: 6
+          delay: 5
+
+        - name: Install pfSense-pkg-nut from the appliance package repository
+          ansible.builtin.command: /usr/local/sbin/pkg-static -o FETCH_TIMEOUT=20 -o FETCH_RETRY=2 install -U -y pfSense-pkg-nut
+
+    - name: Test the pfSense NUT server
+      ansible.builtin.import_tasks: server.yml
+
+    - name: Test the pfSense NUT client
+      ansible.builtin.import_tasks: client.yml
