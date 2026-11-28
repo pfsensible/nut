@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<pfsense>
+  <version>24.0</version>
+  <installedpackages>
+    <package>
+      <name>nut</name>
+    </package>
+    <package>
+      <name>other-package</name>
+    </package>
+  </installedpackages>
+</pfsense>

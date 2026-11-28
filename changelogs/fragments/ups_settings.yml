@@ -1,0 +1,2 @@
+minor_changes:
+  - pfsense_ups_settings - manage pfSense NUT UPS settings, including all connection types, notifications, and additional configuration directives.
