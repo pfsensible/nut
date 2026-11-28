@@ -1,0 +1,5 @@
+ups.status: OL
+ups.mfr: pfSensible
+ups.model: Appliance Test UPS
+battery.charge: 100
+battery.runtime: 3600
