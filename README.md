@@ -4,6 +4,8 @@ This is a set of modules to allow you to configure NUT on pfSense firewalls with
 
 ## Installation using ansible galaxy
 
+This collection requires ansible-core 2.14 or later.
+
 To install:
 
 ```
