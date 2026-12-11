@@ -53,7 +53,7 @@ MODES = [
             "remote_pass": "netxml-secret",
         },
     ),
-    ("remote_snmp", {"remote_addr": "2001:db8::5"}),
+    ("remote_snmp", {"remote_addr": "192.0.2.5"}),
     ("dummy", {"dummy_port": "ups-test.dev"}),
 ]
 
@@ -129,6 +129,36 @@ def test_configure_each_mode(appliance, mode, settings):
     assert appliance.run(**params)["changed"] is False
     assert appliance.writes == 1
     assert len(appliance.php_calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("mode", "settings", "stored"),
+    [
+        ("remote_nut", dict(remote_user="monitor", remote_pass="secret"), "[2001:db8::5]"),
+        ("remote_apcupsd", dict(remote_port=3551), "[2001:db8::5]"),
+        ("remote_netxml", dict(remote_proto="https", remote_port=8443), "[2001:db8::5]"),
+        ("remote_snmp", {}, "udp6:[2001:db8::5]"),
+    ],
+)
+def test_remote_ipv6_endpoint(appliance, mode, settings, stored):
+    params = dict(settings, type=mode, name="rack", remote_addr="2001:0DB8::5")
+    before = appliance.path.read_bytes()
+    check = appliance.run(**params, _ansible_check_mode=True)
+    assert check["changed"]
+    assert check["diff"]["after"]["remote_addr"] == stored
+    assert appliance.path.read_bytes() == before
+    assert not appliance.php_calls
+    assert appliance.run(**params)["changed"]
+    assert appliance.saved()["remote_addr"] == stored
+    assert not appliance.run(**params)["changed"]
+    assert not appliance.run(name="rack")["changed"]
+
+
+def test_migrate_saved_ipv6_endpoint(appliance):
+    appliance.seed(type="remote_nut", name="rack", remote_addr="2001:db8::5", remote_user="monitor", remote_pass="secret")
+    assert appliance.run(name="rack")["changed"]
+    assert appliance.saved()["remote_addr"] == "[2001:db8::5]"
+    assert not appliance.run(name="rack")["changed"]
 
 
 @pytest.mark.parametrize(

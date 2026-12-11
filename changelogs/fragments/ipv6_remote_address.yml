@@ -1,0 +1,2 @@
+bugfixes:
+  - Format IPv6 UPS addresses for the selected NUT driver so that the package generates usable remote endpoints.

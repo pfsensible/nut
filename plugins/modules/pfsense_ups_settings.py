@@ -99,7 +99,9 @@ options:
     choices: [http, https]
     type: str
   remote_addr:
-    description: Remote IPv4 address, IPv6 address, or hostname. Required for all remote types.
+    description:
+      - Remote IPv4 address, IPv6 address, or hostname. Required for all remote types.
+      - IPv6 literals are stored in the format required by the selected driver.
     type: str
   remote_port:
     description:
@@ -322,6 +324,18 @@ def valid_remote_address(value):
         return len(host) <= 253 and all(re.fullmatch(r"[a-zA-Z0-9_](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?", label) for label in labels)
 
 
+def remote_ipv6_literal(value):
+    """Read a bare literal or one already formatted for a NUT driver."""
+    address = value[5:] if value.startswith("udp6:[") else value
+    address = address[1:-1] if address.startswith("[") and address.endswith("]") else address
+    try:
+        if "%" not in address:
+            return ipaddress.IPv6Address(address)
+    except ValueError:
+        pass
+    return None
+
+
 def decimal_in_range(value, minimum, maximum):
     if not re.fullmatch(r"[0-9]+", value):
         return False
@@ -375,6 +389,12 @@ class PFSenseUPSSettingModule(PFSenseModuleConfigBase):
                 continue
             if field in active_fields or self.params.get(field) is not None:
                 self._validate_setting(field, obj.get(field, ""))
+        if "remote_addr" in active_fields:
+            address = remote_ipv6_literal(obj["remote_addr"])
+            if address is not None:
+                # The package uses remote_addr verbatim when constructing driver endpoints.
+                prefix = "udp6:" if mode == "remote_snmp" else ""
+                obj["remote_addr"] = f"{prefix}[{address}]"
         return obj
 
     def _validate_setting(self, field, value):
@@ -391,7 +411,7 @@ class PFSenseUPSSettingModule(PFSenseModuleConfigBase):
             self.module.fail_json(msg="serial_port must be a pfSense serial device such as /dev/cuau0 or /dev/cuaU0")
         if field == "generic_type" and not decimal_in_range(value, 0, 22):
             self.module.fail_json(msg="generic_type must be an integer from 0 through 22")
-        if field == "remote_addr" and not valid_remote_address(value):
+        if field == "remote_addr" and remote_ipv6_literal(value) is None and not valid_remote_address(value):
             self.module.fail_json(msg="remote_addr must be a valid IP address or hostname")
         if field == "remote_port" and not decimal_in_range(value, 1, 65535):
             self.module.fail_json(msg="remote_port must be a port number from 1 through 65535")
