@@ -4,6 +4,14 @@ Pfsensible.nut Release Notes
 
 .. contents:: Topics
 
+v0.1.1
+======
+
+Bugfixes
+--------
+
+- Format IPv6 UPS addresses for the selected NUT driver so that the package generates usable remote endpoints.
+
 v0.1.0
 ======
 
